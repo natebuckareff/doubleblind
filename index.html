@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Doubleblind</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main id="home">
+    <h1>Doubleblind</h1>
+    <p class="hint">
+      Press <kbd>Enter</kbd> or click <strong>Start trial</strong> to go fullscreen.
+      Click to begin, scroll to hear colours, click to choose. <kbd>Esc</kbd> stops the trial at any time.
+    </p>
+
+    <form id="start-form">
+      <label>
+        Seed <span class="muted">(optional, leave blank for random)</span>
+        <input id="seed" type="number" min="0" max="4294967295" step="1" inputmode="numeric">
+      </label>
+      <label class="check">
+        <input id="show-bar" type="checkbox">
+        Show tester bar
+      </label>
+      <button id="start" type="submit" autofocus>Start trial</button>
+    </form>
+
+    <section>
+      <div class="section-head">
+        <h2>Past trials</h2>
+        <div class="actions">
+          <button id="export" type="button">Export JSON</button>
+          <button id="clear" type="button" class="danger">Clear all</button>
+        </div>
+      </div>
+      <table>
+        <thead>
+          <tr><th>Started</th><th>Seed</th><th>Status</th><th>Score</th><th></th></tr>
+        </thead>
+        <tbody id="history"></tbody>
+      </table>
+      <p id="empty" class="muted">No trials yet.</p>
+    </section>
+  </main>
+
+  <div id="stage" hidden>
+    <div id="bar" hidden>
+      <div class="bar-group">
+        <span class="bar-label">Block</span>
+        <span id="bar-block">–</span>
+      </div>
+      <div class="bar-group">
+        <span class="bar-label">Showing</span>
+        <span id="bar-target-swatch" class="swatch"></span>
+        <span id="bar-target">–</span>
+      </div>
+      <div class="bar-group">
+        <span class="bar-label">Selected</span>
+        <div id="bar-palette" class="palette"></div>
+        <span id="bar-selected-name">–</span>
+      </div>
+      <div class="bar-group">
+        <span class="bar-label">Score</span>
+        <span id="bar-score">–</span>
+      </div>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>

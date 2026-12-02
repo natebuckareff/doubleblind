@@ -25,8 +25,9 @@ declare -A phrases=(
   [blue]="Blue"
   [purple]="Purple"
 )
-numbers=(zero one two three four five six seven eight nine ten)
-for i in "${!numbers[@]}"; do phrases[n$i]="${numbers[$i]}"; done
+# Score readout numbers, 0 to MAX_BLOCKS in app.js.
+max_blocks=50
+for ((i = 0; i <= max_blocks; i++)); do phrases[n$i]="$i"; done
 
 for key in "${!phrases[@]}"; do
   flite -voice "$voice" -t "${phrases[$key]}" -o "audio/$key.wav"

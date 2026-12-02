@@ -10,8 +10,11 @@ const COLORS = [
   { name: 'blue', hex: '#0000ff' },
   { name: 'purple', hex: '#8000c0' },
 ];
-const BLOCKS_PER_TRIAL = 10;
+const DEFAULT_BLOCKS = 10;
+// Upper bound on trial length; make-audio.sh records number clips up to this.
+const MAX_BLOCKS = 50;
 const STORAGE_KEY = 'doubleblind.trials';
+const LENGTH_KEY = 'doubleblind.length';
 const READY_BG = '#333';
 // Scroll this many pixels (accumulated) to move one colour; one notch on most mice.
 const WHEEL_STEP_PX = 40;
@@ -24,6 +27,7 @@ const home = document.getElementById('home');
 const stage = document.getElementById('stage');
 const startForm = document.getElementById('start-form');
 const seedInput = document.getElementById('seed');
+const lengthInput = document.getElementById('length');
 const startButton = document.getElementById('start');
 const historyBody = document.getElementById('history');
 const emptyNote = document.getElementById('empty');
@@ -55,9 +59,9 @@ function randomSeed() {
   return crypto.getRandomValues(new Uint32Array(1))[0];
 }
 
-function targetsForSeed(seed) {
+function targetsForSeed(seed, count) {
   const rand = mulberry32(seed);
-  return Array.from({ length: BLOCKS_PER_TRIAL }, () => COLORS[Math.floor(rand() * COLORS.length)].name);
+  return Array.from({ length: count }, () => COLORS[Math.floor(rand() * COLORS.length)].name);
 }
 
 // ---- Speech ---------------------------------------------------------------
@@ -67,7 +71,7 @@ const CLIP_KEYS = [
   ...COLORS.map((c) => c.name),
   'click-to-start', 'start', 'correct', 'wrong', 'trial-stopped', 'trial-complete',
   'out-of', 'scroll-to-choose', 'no-selection', 'click-for-new-trial',
-  ...Array.from({ length: BLOCKS_PER_TRIAL + 1 }, (_, i) => `n${i}`),
+  ...Array.from({ length: MAX_BLOCKS + 1 }, (_, i) => `n${i}`),
 ];
 
 const clips = Object.fromEntries(
@@ -164,7 +168,7 @@ function renderBar() {
   const target = running ? COLORS.find((c) => c.name === trial.targets[blockIndex]) : null;
 
   barBlock.textContent = running
-    ? `${blockIndex + 1} / ${BLOCKS_PER_TRIAL}`
+    ? `${blockIndex + 1} / ${trial.targets.length}`
     : phase === 'done' ? 'done, click for new trial' : 'click to start';
   barTargetSwatch.style.background = target ? target.hex : 'transparent';
   barTarget.textContent = target ? `${target.name} ${target.hex}` : '–';
@@ -198,25 +202,26 @@ function log(type, data = {}) {
   saveTrial(trial);
 }
 
-function createTrial(seed) {
+function createTrial(seed, length) {
   trial = {
     id: `${Date.now()}-${seed}`,
     seed,
+    length,
     startedAt: new Date().toISOString(),
     endedAt: null,
     status: 'in-progress',
     palette: COLORS.map((c) => c.name),
-    targets: targetsForSeed(seed),
+    targets: targetsForSeed(seed, length),
     selections: [],
     events: [],
   };
   blockIndex = 0;
   selection = -1;
-  log('created', { seed });
+  log('created', { seed, length });
 }
 
-function startTrial(seed) {
-  createTrial(seed);
+function startTrial(seed, length) {
+  createTrial(seed, length);
   phase = 'ready';
   hadPointerLock = false;
 
@@ -251,7 +256,7 @@ function answer() {
   log('select', { chosen, target, correct });
   say(correct ? 'correct' : 'wrong');
 
-  if (blockIndex + 1 >= BLOCKS_PER_TRIAL) finishTrial();
+  if (blockIndex + 1 >= trial.targets.length) finishTrial();
   else showBlock(blockIndex + 1);
 }
 
@@ -265,14 +270,14 @@ function finishTrial() {
   selection = -1;
   stage.style.background = READY_BG;
   renderBar();
-  say(['trial-complete', `n${score}`, 'out-of', `n${BLOCKS_PER_TRIAL}`, 'click-for-new-trial'], {
+  say(['trial-complete', `n${score}`, 'out-of', `n${trial.targets.length}`, 'click-for-new-trial'], {
     queue: true,
   });
 }
 
-// Follow-on trials always get a fresh random seed.
+// Follow-on trials keep the same length but always get a fresh random seed.
 function startNextTrial() {
-  createTrial(randomSeed());
+  createTrial(randomSeed(), trial.length);
   beginBlocks();
 }
 
@@ -384,8 +389,25 @@ startForm.addEventListener('submit', (e) => {
   const raw = seedInput.value.trim();
   const seed = raw === '' ? randomSeed() : Number(raw) >>> 0;
   seedInput.value = '';
-  startTrial(seed);
+  const length = clampLength(lengthInput.value);
+  lengthInput.value = length;
+  try {
+    localStorage.setItem(LENGTH_KEY, String(length));
+  } catch {}
+  startTrial(seed, length);
 });
+
+function clampLength(value) {
+  const n = Math.round(Number(value));
+  return Number.isFinite(n) && n >= 1 ? Math.min(n, MAX_BLOCKS) : DEFAULT_BLOCKS;
+}
+
+lengthInput.max = MAX_BLOCKS;
+try {
+  lengthInput.value = clampLength(localStorage.getItem(LENGTH_KEY) ?? DEFAULT_BLOCKS);
+} catch {
+  lengthInput.value = DEFAULT_BLOCKS;
+}
 
 document.getElementById('export').addEventListener('click', () => {
   const blob = new Blob([JSON.stringify(loadTrials(), null, 2)], { type: 'application/json' });
@@ -414,6 +436,7 @@ function renderHistory() {
         new Date(t.startedAt).toLocaleString(),
         t.seed,
         t.status,
+        `${t.selections.length} / ${t.targets.length}`,
         `${score} / ${t.selections.length}`,
       ];
       for (const text of cells) {

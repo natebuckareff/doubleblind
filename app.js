@@ -66,7 +66,7 @@ function targetsForSeed(seed) {
 const CLIP_KEYS = [
   ...COLORS.map((c) => c.name),
   'click-to-start', 'start', 'correct', 'wrong', 'trial-stopped', 'trial-complete',
-  'out-of', 'scroll-to-choose', 'no-selection',
+  'out-of', 'scroll-to-choose', 'no-selection', 'click-for-new-trial',
   ...Array.from({ length: BLOCKS_PER_TRIAL + 1 }, (_, i) => `n${i}`),
 ];
 
@@ -163,7 +163,9 @@ function renderBar() {
   const running = phase === 'running';
   const target = running ? COLORS.find((c) => c.name === trial.targets[blockIndex]) : null;
 
-  barBlock.textContent = running ? `${blockIndex + 1} / ${BLOCKS_PER_TRIAL}` : 'click to start';
+  barBlock.textContent = running
+    ? `${blockIndex + 1} / ${BLOCKS_PER_TRIAL}`
+    : phase === 'done' ? 'done, click for new trial' : 'click to start';
   barTargetSwatch.style.background = target ? target.hex : 'transparent';
   barTarget.textContent = target ? `${target.name} ${target.hex}` : '–';
   paletteSwatches.forEach((el, i) => el.classList.toggle('selected', i === selection));
@@ -184,7 +186,7 @@ showBarInput.addEventListener('change', () => {
 // ---- Trial state ----------------------------------------------------------
 
 let trial = null;
-let phase = 'idle'; // idle | ready | running
+let phase = 'idle'; // idle | ready | running | done
 let blockIndex = 0;
 let selection = -1; // index into COLORS, -1 = nothing chosen yet this block
 let wheelAccum = 0;
@@ -196,7 +198,7 @@ function log(type, data = {}) {
   saveTrial(trial);
 }
 
-function startTrial(seed) {
+function createTrial(seed) {
   trial = {
     id: `${Date.now()}-${seed}`,
     seed,
@@ -208,11 +210,15 @@ function startTrial(seed) {
     selections: [],
     events: [],
   };
-  phase = 'ready';
   blockIndex = 0;
   selection = -1;
-  hadPointerLock = false;
   log('created', { seed });
+}
+
+function startTrial(seed) {
+  createTrial(seed);
+  phase = 'ready';
+  hadPointerLock = false;
 
   home.hidden = true;
   stage.hidden = false;
@@ -249,17 +255,41 @@ function answer() {
   else showBlock(blockIndex + 1);
 }
 
+// Stays fullscreen after the last block; a click starts the next trial.
 function finishTrial() {
   const score = trial.selections.filter((s) => s.correct).length;
   trial.status = 'complete';
   trial.endedAt = new Date().toISOString();
   log('complete', { score });
-  say(['trial-complete', `n${score}`, 'out-of', `n${BLOCKS_PER_TRIAL}`], { queue: true });
-  teardown();
+  phase = 'done';
+  selection = -1;
+  stage.style.background = READY_BG;
+  renderBar();
+  say(['trial-complete', `n${score}`, 'out-of', `n${BLOCKS_PER_TRIAL}`, 'click-for-new-trial'], {
+    queue: true,
+  });
+}
+
+// Follow-on trials always get a fresh random seed.
+function startNextTrial() {
+  createTrial(randomSeed());
+  beginBlocks();
+}
+
+function beginBlocks() {
+  phase = 'running';
+  log('start');
+  say('start');
+  showBlock(0);
 }
 
 function abortTrial(reason) {
   if (!trial) return;
+  // A finished trial is already saved; leaving now just returns home.
+  if (phase === 'done') {
+    teardown();
+    return;
+  }
   trial.status = 'aborted';
   trial.endedAt = new Date().toISOString();
   log('abort', { reason });
@@ -292,10 +322,9 @@ stage.addEventListener('mousedown', (e) => {
   if (e.button !== 0) return;
 
   if (phase === 'ready') {
-    phase = 'running';
-    log('start');
-    say('start');
-    showBlock(0);
+    beginBlocks();
+  } else if (phase === 'done') {
+    startNextTrial();
   } else if (phase === 'running') {
     if (selection < 0) {
       log('click-no-selection');

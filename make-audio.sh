@@ -17,6 +17,7 @@ declare -A phrases=(
   [out-of]="out of"
   [scroll-to-choose]="Scroll to choose a colour"
   [no-selection]="No colour selected"
+  [click-for-new-trial]="Click to start a new trial"
   [red]="Red"
   [orange]="Orange"
   [yellow]="Yellow"
